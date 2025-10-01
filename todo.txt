@@ -1,0 +1,21 @@
+Dyno
+    more types
+        byte array
+        Instant, LocalTime, LocalDateTime
+
+
+BytesDyno
+    Writer should append (and resize the underlying array if needed)
+    Maybe use a char array instead of byte array
+    Start with a tag (dinosaur utf) and a version
+    do something with hash codes of entry names or string values e.g. prefix the value with a byte value?
+
+
+Implement Schema
+{
+    key: Type | OtherType?
+}
+Should handle regularValues, enums, Instant, LocalDate
+
+
+hasSibling -> isLastSibling?
