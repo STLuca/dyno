@@ -44,10 +44,8 @@ public class OrderedBytesDynoWritePointer implements WritePointer {
 
     @Override
     public WritePointer entry(String name, String value) {
-        int entryAddress = pos;
         pos = dyno.writeEntry(pos, name);
         pos = dyno.writeValueString(pos, value);
-        dyno.writeEntryNext(entryAddress, pos);
         int objectAddress = ctx.objectAddress();
         dyno.incrementObjectCount(objectAddress);
         return this;
@@ -55,10 +53,8 @@ public class OrderedBytesDynoWritePointer implements WritePointer {
 
     @Override
     public WritePointer entry(String name, long value) {
-        int entryAddress = pos;
         pos = dyno.writeEntry(pos, name);
         pos = dyno.writeValueLong(pos, value);
-        dyno.writeEntryNext(entryAddress, pos);
         int objectAddress = ctx.objectAddress();
         dyno.incrementObjectCount(objectAddress);
         return this;
@@ -66,10 +62,8 @@ public class OrderedBytesDynoWritePointer implements WritePointer {
 
     @Override
     public WritePointer entry(String name, double value) {
-        int entryAddress = pos;
         pos = dyno.writeEntry(pos, name);
         pos = dyno.writeValueDouble(pos, value);
-        dyno.writeEntryNext(entryAddress, pos);
         int objectAddress = ctx.objectAddress();
         dyno.incrementObjectCount(objectAddress);
         return this;
@@ -77,10 +71,8 @@ public class OrderedBytesDynoWritePointer implements WritePointer {
 
     @Override
     public WritePointer entry(String name, boolean value) {
-        int entryAddress = pos;
         pos = dyno.writeEntry(pos, name);
         pos = dyno.writeValueBoolean(pos, value);
-        dyno.writeEntryNext(entryAddress, pos);
         int objectAddress = ctx.objectAddress();
         dyno.incrementObjectCount(objectAddress);
         return this;
@@ -88,10 +80,8 @@ public class OrderedBytesDynoWritePointer implements WritePointer {
 
     @Override
     public WritePointer entry(String name) {
-        int entryAddress = pos;
         pos = dyno.writeEntry(pos, name);
         pos = dyno.writeValueNull(pos);
-        dyno.writeEntryNext(entryAddress, pos);
         int objectAddress = ctx.objectAddress();
         dyno.incrementObjectCount(objectAddress);
         return this;
@@ -99,10 +89,8 @@ public class OrderedBytesDynoWritePointer implements WritePointer {
 
     @Override
     public WritePointer entry(byte[] nameChars, int offset, int length, byte[] valueChars, int vOffset, int vLength) {
-        int entryAddress = pos;
         pos = dyno.writeEntry(pos, nameChars, offset, length);
         pos = dyno.writeValueString(pos, valueChars, vOffset, vLength);
-        dyno.writeEntryNext(entryAddress, pos);
         int objectAddress = ctx.objectAddress();
         dyno.incrementObjectCount(objectAddress);
         return this;
@@ -110,10 +98,8 @@ public class OrderedBytesDynoWritePointer implements WritePointer {
 
     @Override
     public WritePointer entry(byte[] chars, int offset, int length, long value) {
-        int entryAddress = pos;
         pos = dyno.writeEntry(pos, chars, offset, length);
         pos = dyno.writeValueLong(pos, value);
-        dyno.writeEntryNext(entryAddress, pos);
         int objectAddress = ctx.objectAddress();
         dyno.incrementObjectCount(objectAddress);
         return this;
@@ -121,10 +107,8 @@ public class OrderedBytesDynoWritePointer implements WritePointer {
 
     @Override
     public WritePointer entry(byte[] nameChars, int offset, int length, double value) {
-        int entryAddress = pos;
         pos = dyno.writeEntry(pos, nameChars, offset, length);
         pos = dyno.writeValueDouble(pos, value);
-        dyno.writeEntryNext(entryAddress, pos);
         int objectAddress = ctx.objectAddress();
         dyno.incrementObjectCount(objectAddress);
         return this;
@@ -132,10 +116,8 @@ public class OrderedBytesDynoWritePointer implements WritePointer {
 
     @Override
     public WritePointer entry(byte[] nameChars, int offset, int length, boolean value) {
-        int entryAddress = pos;
         pos = dyno.writeEntry(pos, nameChars, offset, length);
         pos = dyno.writeValueBoolean(pos, value);
-        dyno.writeEntryNext(entryAddress, pos);
         int objectAddress = ctx.objectAddress();
         dyno.incrementObjectCount(objectAddress);
         return this;
@@ -143,10 +125,8 @@ public class OrderedBytesDynoWritePointer implements WritePointer {
 
     @Override
     public WritePointer entry(byte[] nameChars, int offset, int length) {
-        int entryAddress = pos;
         pos = dyno.writeEntry(pos, nameChars, offset, length);
         pos = dyno.writeValueNull(pos);
-        dyno.writeEntryNext(entryAddress, pos);
         int objectAddress = ctx.objectAddress();
         dyno.incrementObjectCount(objectAddress);
         return this;
@@ -156,10 +136,8 @@ public class OrderedBytesDynoWritePointer implements WritePointer {
     public WritePointer value(long value) {
         switch (ctx.type()) {
             case Context.Type.ARRAY -> {
-                int elementAddress = pos;
                 pos = dyno.writeElement(pos);
                 pos = dyno.writeValueLong(pos, value);
-                dyno.writeElementNext(elementAddress, pos);
                 int arrayAddress = ctx.arrayAddress();
                 dyno.incrementArrayCount(arrayAddress);
             }
@@ -174,10 +152,8 @@ public class OrderedBytesDynoWritePointer implements WritePointer {
     public WritePointer value(double value) {
         switch (ctx.type()) {
             case Context.Type.ARRAY -> {
-                int elementAddress = pos;
                 pos = dyno.writeElement(pos);
                 pos = dyno.writeValueDouble(pos, value);
-                dyno.writeElementNext(elementAddress, pos);
                 int arrayAddress = ctx.arrayAddress();
                 dyno.incrementArrayCount(arrayAddress);
             }
@@ -192,10 +168,8 @@ public class OrderedBytesDynoWritePointer implements WritePointer {
     public WritePointer value(boolean value) {
         switch (ctx.type()) {
             case Context.Type.ARRAY -> {
-                int elementAddress = pos;
                 pos = dyno.writeElement(pos);
                 pos = dyno.writeValueBoolean(pos, value);
-                dyno.writeElementNext(elementAddress, pos);
                 int arrayAddress = ctx.arrayAddress();
                 dyno.incrementArrayCount(arrayAddress);
             }
@@ -210,10 +184,8 @@ public class OrderedBytesDynoWritePointer implements WritePointer {
     public WritePointer value(String value) {
         switch (ctx.type()) {
             case Context.Type.ARRAY -> {
-                int elementAddress = pos;
                 pos = dyno.writeElement(pos);
                 pos = dyno.writeValueString(pos, value);
-                dyno.writeElementNext(elementAddress, pos);
                 int arrayAddress = ctx.arrayAddress();
                 dyno.incrementArrayCount(arrayAddress);
             }
@@ -228,10 +200,8 @@ public class OrderedBytesDynoWritePointer implements WritePointer {
     public WritePointer value(byte[] chars, int offset, int length) {
         switch (ctx.type()) {
             case Context.Type.ARRAY -> {
-                int elementAddress = pos;
                 pos = dyno.writeElement(pos);
                 pos = dyno.writeValueString(pos, chars, offset, length);
-                dyno.writeElementNext(elementAddress, pos);
                 int arrayAddress = ctx.arrayAddress();
                 dyno.incrementArrayCount(arrayAddress);
             }
@@ -246,10 +216,8 @@ public class OrderedBytesDynoWritePointer implements WritePointer {
     public WritePointer value() {
         switch (ctx.type()) {
             case Context.Type.ARRAY -> {
-                int elementAddress = pos;
                 pos = dyno.writeElement(pos);
                 pos = dyno.writeValueNull(pos);
-                dyno.writeElementNext(elementAddress, pos);
                 int arrayAddress = ctx.arrayAddress();
                 dyno.incrementArrayCount(arrayAddress);
             }
@@ -303,16 +271,12 @@ public class OrderedBytesDynoWritePointer implements WritePointer {
         ctx.popObject();
         switch (ctx.type()) {
             case Context.Type.ELEMENT -> {
-                int elementAddress = ctx.elementAddress();
-                dyno.writeElementNext(elementAddress, pos);
                 ctx.popElement();
                 int arrayAddress = ctx.arrayAddress();
                 dyno.incrementArrayCount(arrayAddress);
                 ctx.writeArrayDepth(depth);
             }
             case Context.Type.ENTRY -> {
-                int entryAddress = ctx.entryAddress();
-                dyno.writeEntryNext(entryAddress, pos);
                 ctx.popEntry();
                 objectAddress = ctx.objectAddress();
                 dyno.incrementObjectCount(objectAddress);
@@ -365,16 +329,12 @@ public class OrderedBytesDynoWritePointer implements WritePointer {
         ctx.popArray();
         switch (ctx.type()) {
             case Context.Type.ELEMENT -> {
-                int elementAddress = ctx.elementAddress();
-                dyno.writeElementNext(elementAddress, pos);
                 ctx.popElement();
                 arrayAddress = ctx.arrayAddress();
                 dyno.incrementArrayCount(arrayAddress);
                 ctx.writeArrayDepth(depth);
             }
             case Context.Type.ENTRY -> {
-                int entryAddress = ctx.entryAddress();
-                dyno.writeEntryNext(entryAddress, pos);
                 ctx.popEntry();
                 int objectAddress = ctx.objectAddress();
                 dyno.incrementObjectCount(objectAddress);

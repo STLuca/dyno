@@ -9,8 +9,8 @@ import java.nio.charset.StandardCharsets;
 
 /*
 Structure
-    Entry:   next | nameLength | nameBytes | valueType | valueStuff
-    Element: next |                          valueType | valueStuff
+    Entry:   nameLength | nameBytes | valueType | valueStuff
+    Element:                          valueType | valueStuff
 
     values
         object: length
@@ -149,17 +149,51 @@ public class OrderedBytesDyno implements Dyno {
         return writeEntry(entryAddress, name.getBytes(StandardCharsets.UTF_8), 0, name.length());
     }
 
-    void writeEntryNext(int entryAddress, int nextAddress) {
-        ByteArray.writeInt(bytes, entryAddress + ENTRY_NEXT_OFFSET, nextAddress);
-    }
-
     int readEntryValueAddress(int entryAddress) {
         byte entryNameSize = bytes[entryAddress + ENTRY_METADATA_SIZE + NAME_LENGTH_OFFSET];
         return entryAddress + ENTRY_METADATA_SIZE + NAME_SIZE + entryNameSize;
     }
 
     int readNextEntryAddress(int entryAddress) {
-        return ByteArray.readInt(bytes, entryAddress + ENTRY_NEXT_OFFSET);
+        byte nameSize = bytes[entryAddress + NAME_LENGTH_OFFSET];
+        int valueAddress = entryAddress + NAME_SIZE + nameSize;
+        switch (type(valueAddress)) {
+            case BOOLEAN -> {
+                return valueAddress + BOOLEAN_SIZE;
+            }
+            case LONG -> {
+                return valueAddress + LONG_SIZE;
+            }
+            case DOUBLE -> {
+                return valueAddress + DOUBLE_SIZE;
+            }
+            case STRING -> {
+                int stringLength = ByteArray.readInt(bytes, valueAddress + STRING_LENGTH_OFFSET);
+                return valueAddress + STRING_SIZE + stringLength;
+            }
+            case NULL -> {
+                return valueAddress + NULL_SIZE;
+            }
+            case OBJECT -> {
+                int objectLength = ByteArray.readInt(bytes, valueAddress + OBJECT_LENGTH_OFFSET);
+                valueAddress += OBJECT_SIZE;
+                for (int i = 0; i < objectLength; i++) {
+                    valueAddress = readNextEntryAddress(valueAddress);
+                }
+                return valueAddress;
+            }
+            case ARRAY -> {
+                int arrayLength = ByteArray.readInt(bytes, valueAddress + ARRAY_LENGTH_OFFSET);
+                valueAddress += ARRAY_SIZE;
+                for (int i = 0; i < arrayLength; i++) {
+                    valueAddress = readNextElementAddress(valueAddress);
+                }
+                return valueAddress;
+            }
+            case null, default -> {
+                throw new IllegalStateException();
+            }
+        }
     }
 
     String readEntryName(int entryAddress) {
@@ -175,16 +209,49 @@ public class OrderedBytesDyno implements Dyno {
         return elementAddress + ELEMENT_METADATA_SIZE;
     }
 
-    void writeElementNext(int elementAddress, int nextAddress) {
-        ByteArray.writeInt(bytes, elementAddress + ELEMENT_NEXT_OFFSET, nextAddress);
-    }
-
     int readElementValueAddress(int elementAddress) {
         return elementAddress + ELEMENT_METADATA_SIZE;
     }
 
     int readNextElementAddress(int elementAddress) {
-        return ByteArray.readInt(bytes, elementAddress + ELEMENT_NEXT_OFFSET);
+        int valueAddress = elementAddress;
+        switch (type(valueAddress)) {
+            case BOOLEAN -> {
+                return valueAddress + BOOLEAN_SIZE;
+            }
+            case LONG -> {
+                return valueAddress + LONG_SIZE;
+            }
+            case DOUBLE -> {
+                return valueAddress + DOUBLE_SIZE;
+            }
+            case STRING -> {
+                int stringLength = ByteArray.readInt(bytes, valueAddress + STRING_LENGTH_OFFSET);
+                return valueAddress + STRING_SIZE + stringLength;
+            }
+            case NULL -> {
+                return valueAddress + NULL_SIZE;
+            }
+            case OBJECT -> {
+                int objectLength = ByteArray.readInt(bytes, valueAddress + OBJECT_LENGTH_OFFSET);
+                valueAddress += OBJECT_SIZE;
+                for (int i = 0; i < objectLength; i++) {
+                    valueAddress = readNextEntryAddress(valueAddress);
+                }
+                return valueAddress;
+            }
+            case ARRAY -> {
+                int arrayLength = ByteArray.readInt(bytes, valueAddress + ARRAY_LENGTH_OFFSET);
+                valueAddress += ARRAY_SIZE;
+                for (int i = 0; i < arrayLength; i++) {
+                    valueAddress = readNextElementAddress(valueAddress);
+                }
+                return valueAddress;
+            }
+            case null, default -> {
+                throw new IllegalStateException();
+            }
+        }
     }
 
     // NULL
@@ -260,15 +327,13 @@ public class OrderedBytesDyno implements Dyno {
     static final byte TYPE_DOUBLE   = 6;
     static final byte TYPE_NULL     = 7;
 
-    static final byte ENTRY_METADATA_SIZE       = 4;
-    static final byte ENTRY_NEXT_OFFSET         = 0;
+    static final byte ENTRY_METADATA_SIZE = 0;
 
     static final byte NAME_SIZE             = 1;
     static final byte NAME_LENGTH_OFFSET    = 0;
     static final byte NAME_VALUE_OFFSET     = 1;
 
-    static final byte ELEMENT_METADATA_SIZE       = 4;
-    static final byte ELEMENT_NEXT_OFFSET         = 0;
+    static final byte ELEMENT_METADATA_SIZE       = 0;
 
     static final byte VALUE_TYPE_OFFSET = 0;
 
@@ -282,6 +347,9 @@ public class OrderedBytesDyno implements Dyno {
 
     static final byte LONG_SIZE = 5;
     static final byte LONG_VALUE_OFFSET = 1;
+
+    static final byte DOUBLE_SIZE = 5;
+    static final byte DOUBLE_VALUE_OFFSET = 1;
 
     static final byte BOOLEAN_SIZE = 2;
     static final byte BOOLEAN_VALUE_OFFSET = 1;
