@@ -4,13 +4,14 @@ import java.lang.reflect.Field;
 
 public interface Dyno {
 
-    enum Context {
+    enum Host {
         ROOT,
         OBJECT,
         ARRAY
     }
 
     enum Type {
+        NONE,
         LONG,
         DOUBLE,
         BOOLEAN,
@@ -31,7 +32,7 @@ public interface Dyno {
         }
         v.getChildren();
         while (!v.isRoot()) {
-            if (v.context() == Context.OBJECT && v.entryNameEquals(name)) {
+            if (v.context() == Host.OBJECT && v.entryNameEquals(name)) {
                 return true;
             }
             v.next();
@@ -46,7 +47,7 @@ public interface Dyno {
         }
         v.getChildren();
         while (!v.isRoot()) {
-            if (v.context() == Context.OBJECT && v.entryNameEquals(name)) {
+            if (v.context() == Host.OBJECT && v.entryNameEquals(name)) {
                 return true;
             }
             switch (v.valueType()) {

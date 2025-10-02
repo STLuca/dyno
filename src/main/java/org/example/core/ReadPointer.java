@@ -12,7 +12,7 @@ public interface ReadPointer {
     void getChildren();
 
     // Why is this needed?
-    Dyno.Context context();
+    Dyno.Host context();
 
     String entryName();
     boolean entryNameEquals(String name);

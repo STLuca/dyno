@@ -52,7 +52,7 @@ public class BytesMapper implements Mapper {
                     if (in.valueType() == Dyno.Type.OBJECT) {
                         in.getChildren();
                     }
-                    if (in.context() != Dyno.Context.OBJECT) {
+                    if (in.context() != Dyno.Host.OBJECT) {
                         break root;
                     }
 

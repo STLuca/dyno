@@ -1,49 +1,29 @@
 package org.example.bytes;
 
-import org.example.Util;
 import org.example.core.Dyno;
 import org.example.core.ReadPointer;
 
 class BytesDynoReadPointer implements ReadPointer {
 
-    static final int CONTEXT_SIZE = 5;
-    static final int OFFSET_CONTEXT_TYPE = 0;
-    static final int OFFSET_CURRENT = 1;
-    static final int OFFSET_ENTRY = 2;
-    static final int OFFSET_ENTRY_COUNT = 3;
-    static final int OFFSET_PARENT = 4;
-
-    static final int TYPE_ROOT = 0;
-    static final int TYPE_OBJECT = 1;
-    static final int TYPE_ARRAY = 2;
-
     int root;
-    int currentParent;
-    int[] ctx;
-    byte[] bytes;
+    BytesDyno dyno;
+    Context ctx;
 
-    public BytesDynoReadPointer(byte[] bytes, int index) {
-        this.bytes = bytes;
+    public BytesDynoReadPointer(BytesDyno bytesDyno, int index) {
+        dyno = bytesDyno;
         root = index;
-        int depth = bytes[root + Structure.OBJECT_DEPTH_OFFSET];
-        currentParent = 0;
-        ctx = new int[(depth + 2) * CONTEXT_SIZE];
-
-        ctx[currentParent + OFFSET_CURRENT] = root;
-        ctx[currentParent + OFFSET_ENTRY] = 0;
-        ctx[currentParent + OFFSET_PARENT] = root;
-        ctx[currentParent + OFFSET_CONTEXT_TYPE] = TYPE_ROOT;
-        ctx[currentParent + OFFSET_ENTRY_COUNT] = 0;
+        ctx = new Context();
+        ctx.init();
     }
 
     @Override
     public boolean isRoot() {
-        return ctx[currentParent + OFFSET_CURRENT] == root;
+        return ctx.type() == Context.Type.ROOT;
     }
 
     @Override
     public boolean hasSibling() {
-        return ctx[currentParent + OFFSET_ENTRY] + 1 < ctx[currentParent + OFFSET_ENTRY_COUNT];
+        return ctx.hasSibling();
     }
 
     @Override
@@ -63,22 +43,20 @@ class BytesDynoReadPointer implements ReadPointer {
 
     @Override
     public boolean hasParent() {
-        return currentParent > 0;
+        return ctx.hasParent();
     }
 
     @Override
     public void getSibling() {
-        if (ctx[currentParent + OFFSET_ENTRY] + 1 >= ctx[currentParent + OFFSET_ENTRY_COUNT]) {
+        if (!ctx.hasSibling()) {
             return;
         }
-        switch (ctx[currentParent + OFFSET_CONTEXT_TYPE]) {
-            case TYPE_OBJECT -> {
-                ctx[currentParent + OFFSET_CURRENT] = Util.read(bytes, ctx[currentParent + OFFSET_CURRENT] + Structure.ENTRY_NEXT_OFFSET);
-                ctx[currentParent + OFFSET_ENTRY]++;
+        switch (ctx.type()) {
+            case Context.Type.OBJECT -> {
+                ctx.entryNext();
             }
-            case TYPE_ARRAY -> {
-                ctx[currentParent + OFFSET_CURRENT] = Util.read(bytes, ctx[currentParent + OFFSET_CURRENT] + Structure.ELEMENT_NEXT_OFFSET);
-                ctx[currentParent + OFFSET_ENTRY]++;
+            case Context.Type.ARRAY -> {
+                ctx.elementNext();
             }
             default -> {
                 throw new IllegalStateException();
@@ -88,64 +66,35 @@ class BytesDynoReadPointer implements ReadPointer {
 
     @Override
     public void getChildren() {
-        int valueAddress;
-        switch (ctx[currentParent + OFFSET_CONTEXT_TYPE]) {
-            case TYPE_OBJECT -> {
-                int entryNameAddress = ctx[currentParent + OFFSET_CURRENT] + Structure.ENTRY_METADATA_SIZE;
-                int entryNameSize = Util.read(bytes, entryNameAddress + Structure.NAME_LENGTH_OFFSET);
-                valueAddress = entryNameAddress + Structure.NAME_SIZE + entryNameSize;
-            }
-            case TYPE_ARRAY -> {
-                valueAddress = ctx[currentParent + OFFSET_CURRENT] + Structure.ELEMENT_METADATA_SIZE;
-            }
-            case TYPE_ROOT -> {
-                valueAddress = ctx[currentParent + OFFSET_CURRENT];
-            }
-            default -> {
-                throw new RuntimeException();
-            }
-        }
+        int valueAddress = ctx.valueAddress();
 
-        byte valueType = bytes[valueAddress + Structure.VALUE_TYPE_OFFSET];
+        Dyno.Type valueType = dyno.type(valueAddress);
         switch (valueType) {
-            case Structure.TYPE_OBJECT -> {
-                currentParent += CONTEXT_SIZE;
-                ctx[currentParent + OFFSET_CURRENT] = valueAddress + Structure.OBJECT_SIZE;
-                ctx[currentParent + OFFSET_ENTRY] = 0;
-                ctx[currentParent + OFFSET_PARENT] = valueAddress;
-                ctx[currentParent + OFFSET_CONTEXT_TYPE] = TYPE_OBJECT;
-                ctx[currentParent + OFFSET_ENTRY_COUNT] = Util.read(bytes, valueAddress + Structure.OBJECT_LENGTH_OFFSET);
+            case Dyno.Type.OBJECT -> {
+                ctx.pushObject(valueAddress);
             }
-            case Structure.TYPE_ARRAY -> {
-                currentParent += CONTEXT_SIZE;
-                ctx[currentParent + OFFSET_CURRENT] = valueAddress + Structure.ARRAY_SIZE;
-                ctx[currentParent + OFFSET_ENTRY] = 0;
-                ctx[currentParent + OFFSET_PARENT] = valueAddress;
-                ctx[currentParent + OFFSET_CONTEXT_TYPE] = TYPE_ARRAY;
-                ctx[currentParent + OFFSET_ENTRY_COUNT] = Util.read(bytes, valueAddress + Structure.ARRAY_LENGTH_OFFSET);
+            case Dyno.Type.ARRAY -> {
+                ctx.pushArray(valueAddress);
             }
         }
     }
 
     @Override
     public void getParent() {
-        if (currentParent == 0) {
-            throw new IllegalStateException();
-        }
-        currentParent -= CONTEXT_SIZE;
+        ctx.pop();
     }
 
     @Override
-    public Dyno.Context context() {
-        switch (ctx[currentParent + OFFSET_CONTEXT_TYPE]) {
-            case TYPE_OBJECT -> {
-                return Dyno.Context.OBJECT;
+    public Dyno.Host context() {
+        switch (ctx.type()) {
+            case Context.Type.OBJECT -> {
+                return Dyno.Host.OBJECT;
             }
-            case TYPE_ARRAY -> {
-                return Dyno.Context.ARRAY;
+            case Context.Type.ARRAY -> {
+                return Dyno.Host.ARRAY;
             }
-            case TYPE_ROOT -> {
-                return Dyno.Context.ROOT;
+            case Context.Type.ROOT -> {
+                return Dyno.Host.ROOT;
             }
         }
         throw new IllegalStateException();
@@ -153,9 +102,8 @@ class BytesDynoReadPointer implements ReadPointer {
 
     @Override
     public String entryName() {
-        int entryNameAddress = ctx[currentParent + OFFSET_CURRENT] + Structure.ENTRY_METADATA_SIZE;
-        int entryNameSize = Util.read(bytes, entryNameAddress + Structure.NAME_LENGTH_OFFSET);
-        return new String(bytes, entryNameAddress + Structure.NAME_VALUE_OFFSET, entryNameSize);
+        int entryAddress = ctx.entryAddress();
+        return dyno.readEntryName(entryAddress);
     }
 
     @Override
@@ -165,109 +113,31 @@ class BytesDynoReadPointer implements ReadPointer {
 
     @Override
     public Dyno.Type valueType() {
-        int valueAddress;
-        switch (ctx[currentParent + OFFSET_CONTEXT_TYPE]) {
-            case TYPE_OBJECT -> {
-                int entryNameAddress = ctx[currentParent + OFFSET_CURRENT] + Structure.ENTRY_METADATA_SIZE;
-                int entryNameSize = Util.read(bytes, entryNameAddress + Structure.NAME_LENGTH_OFFSET);
-                valueAddress = entryNameAddress + Structure.NAME_SIZE + entryNameSize;
-            }
-            case TYPE_ARRAY -> {
-                valueAddress = ctx[currentParent + OFFSET_CURRENT] + Structure.ELEMENT_METADATA_SIZE;
-            }
-            case TYPE_ROOT -> {
-                valueAddress = ctx[currentParent + OFFSET_CURRENT];
-            }
-            default -> {
-                throw new IllegalStateException();
-            }
-        }
-
-        byte valueType = bytes[valueAddress + Structure.VALUE_TYPE_OFFSET];
-        return switch (valueType) {
-            case Structure.TYPE_OBJECT -> Dyno.Type.OBJECT;
-            case Structure.TYPE_ARRAY -> Dyno.Type.ARRAY;
-            case Structure.TYPE_BOOLEAN -> Dyno.Type.BOOLEAN;
-            case Structure.TYPE_LONG -> Dyno.Type.LONG;
-            case Structure.TYPE_STRING -> Dyno.Type.STRING;
-            case Structure.TYPE_NULL -> Dyno.Type.NULL;
-            case Structure.TYPE_DOUBLE -> Dyno.Type.DOUBLE;
-            default -> {
-                throw new RuntimeException();
-            }
-        };
+        int valueAddress = ctx.valueAddress();
+        return dyno.type(valueAddress);
     }
 
     @Override
     public long longValue() {
-        switch (ctx[currentParent + OFFSET_CONTEXT_TYPE]) {
-            case TYPE_OBJECT -> {
-                int entryNameAddress = ctx[currentParent + OFFSET_CURRENT] + Structure.ENTRY_METADATA_SIZE;
-                int entryNameSize = Util.read(bytes, entryNameAddress + Structure.NAME_LENGTH_OFFSET);
-                int valueAddress = entryNameAddress + Structure.NAME_SIZE + entryNameSize;
-                return Util.read(bytes, valueAddress + Structure.LONG_VALUE_OFFSET);
-            }
-            case TYPE_ARRAY -> {
-                int valueAddress = ctx[currentParent + OFFSET_CURRENT] + Structure.ELEMENT_METADATA_SIZE;
-                return Util.read(bytes, valueAddress + Structure.LONG_VALUE_OFFSET);
-            }
-            default -> {
-                throw new RuntimeException();
-            }
-        }
+        int valueAddress = ctx.valueAddress();
+        return dyno.readLong(valueAddress);
     }
 
     @Override
     public double doubleValue() {
-        return 0;
+        throw new UnsupportedOperationException();
     }
 
     @Override
     public boolean boolValue() {
-        switch (ctx[currentParent + OFFSET_CONTEXT_TYPE]) {
-            case TYPE_OBJECT -> {
-                int entryNameAddress = ctx[currentParent + OFFSET_CURRENT] + Structure.ENTRY_METADATA_SIZE;
-                int entryNameSize = Util.read(bytes, entryNameAddress + Structure.NAME_LENGTH_OFFSET);
-                int valueAddress = entryNameAddress + Structure.NAME_SIZE + entryNameSize;
-                return bytes[valueAddress + Structure.LONG_VALUE_OFFSET] == 1;
-            }
-            case TYPE_ARRAY -> {
-                int valueAddress = ctx[currentParent + OFFSET_CURRENT] + Structure.ELEMENT_METADATA_SIZE;
-                return bytes[valueAddress + Structure.LONG_VALUE_OFFSET] == 1;
-            }
-            default -> {
-                throw new RuntimeException();
-            }
-        }
+        int valueAddress = ctx.valueAddress();
+        return dyno.readBoolean(valueAddress);
     }
 
     @Override
     public String stringValue() {
-        switch (ctx[currentParent + OFFSET_CONTEXT_TYPE]) {
-            case TYPE_OBJECT -> {
-                int entryNameAddress = ctx[currentParent + OFFSET_CURRENT] + Structure.ENTRY_METADATA_SIZE;
-                int entryNameSize = Util.read(bytes, entryNameAddress + Structure.NAME_LENGTH_OFFSET);
-                int valueAddress = entryNameAddress + Structure.NAME_SIZE + entryNameSize;
-                int stringSize = Util.read(bytes, valueAddress + Structure.STRING_LENGTH_OFFSET);
-                int stringAddress = valueAddress + Structure.STRING_VALUE_OFFSET;
-                return new String(bytes, stringAddress, stringSize);
-            }
-            case TYPE_ARRAY -> {
-                int valueAddress = ctx[currentParent + OFFSET_CURRENT] + Structure.ELEMENT_METADATA_SIZE;
-                int stringSize = Util.read(bytes, valueAddress + Structure.STRING_LENGTH_OFFSET);
-                int stringAddress = valueAddress + Structure.STRING_VALUE_OFFSET;
-                return new String(bytes, stringAddress, stringSize);
-            }
-            case TYPE_ROOT -> {
-                int valueAddress = root;
-                int stringSize = Util.read(bytes, valueAddress + Structure.STRING_LENGTH_OFFSET);
-                int stringAddress = valueAddress + Structure.STRING_VALUE_OFFSET;
-                return new String(bytes, stringAddress, stringSize);
-            }
-            default -> {
-                throw new RuntimeException();
-            }
-        }
+        int valueAddress = ctx.valueAddress();
+        return dyno.readString(valueAddress);
     }
 
     @Override
@@ -277,88 +147,140 @@ class BytesDynoReadPointer implements ReadPointer {
 
     @Override
     public int objectLength() {
-        switch (ctx[currentParent + OFFSET_CONTEXT_TYPE]) {
-            case TYPE_OBJECT -> {
-                int entryNameAddress = ctx[currentParent + OFFSET_CURRENT] + Structure.ENTRY_METADATA_SIZE;
-                int entryNameSize = Util.read(bytes, entryNameAddress + Structure.NAME_LENGTH_OFFSET);
-                int valueAddress = entryNameAddress + Structure.NAME_SIZE + entryNameSize;
-                return Util.read(bytes, valueAddress + Structure.OBJECT_LENGTH_OFFSET);
-            }
-            case TYPE_ARRAY -> {
-                int valueAddress = ctx[currentParent + OFFSET_CURRENT] + Structure.ELEMENT_METADATA_SIZE;
-                return Util.read(bytes, valueAddress + Structure.OBJECT_LENGTH_OFFSET);
-            }
-            case TYPE_ROOT -> {
-                int valueAddress = ctx[currentParent + OFFSET_CURRENT];
-                return Util.read(bytes, valueAddress + Structure.OBJECT_LENGTH_OFFSET);
-            }
-            default -> {
-                throw new RuntimeException();
-            }
-        }
+        int valueAddress = ctx.valueAddress();
+        return dyno.readObjectLength(valueAddress);
     }
 
     @Override
     public int objectDepth() {
-        switch (ctx[currentParent + OFFSET_CONTEXT_TYPE]) {
-            case TYPE_OBJECT -> {
-                int entryNameAddress = ctx[currentParent + OFFSET_CURRENT] + Structure.ENTRY_METADATA_SIZE;
-                int entryNameSize = Util.read(bytes, entryNameAddress + Structure.NAME_LENGTH_OFFSET);
-                int valueAddress = entryNameAddress + Structure.NAME_SIZE + entryNameSize;
-                return Util.read(bytes, valueAddress + Structure.OBJECT_DEPTH_OFFSET);
-            }
-            case TYPE_ARRAY -> {
-                int valueAddress = ctx[currentParent + OFFSET_CURRENT] + Structure.ELEMENT_METADATA_SIZE;
-                return Util.read(bytes, valueAddress + Structure.OBJECT_DEPTH_OFFSET);
-            }
-            case TYPE_ROOT -> {
-                int valueAddress = ctx[currentParent + OFFSET_CURRENT];
-                return Util.read(bytes, valueAddress + Structure.OBJECT_DEPTH_OFFSET);
-            }
-            default -> {
-                throw new RuntimeException();
-            }
-        }
+        int valueAddress = ctx.valueAddress();
+        return dyno.readObjectDepth(valueAddress);
     }
 
     @Override
     public int arrayLength() {
-        switch (ctx[currentParent + OFFSET_CONTEXT_TYPE]) {
-            case TYPE_OBJECT -> {
-                int entryNameAddress = ctx[currentParent + OFFSET_CURRENT] + Structure.ENTRY_METADATA_SIZE;
-                int entryNameSize = Util.read(bytes, entryNameAddress + Structure.NAME_LENGTH_OFFSET);
-                int valueAddress = entryNameAddress + Structure.NAME_SIZE + entryNameSize;
-                return Util.read(bytes, valueAddress + Structure.ARRAY_LENGTH_OFFSET);
-            }
-            case TYPE_ARRAY -> {
-                int valueAddress = ctx[currentParent + OFFSET_CURRENT] + Structure.ELEMENT_METADATA_SIZE;
-                return Util.read(bytes, valueAddress + Structure.ARRAY_LENGTH_OFFSET);
-            }
-            default -> {
-                throw new RuntimeException();
-            }
-        }
+        int valueAddress = ctx.valueAddress();
+        return dyno.readArrayLength(valueAddress);
     }
 
     @Override
     public ReadPointer slice() {
-        int valueAddress;
-        switch (ctx[currentParent + OFFSET_CONTEXT_TYPE]) {
-            case TYPE_OBJECT -> {
-                int entryNameAddress = ctx[currentParent + OFFSET_CURRENT] + Structure.ENTRY_METADATA_SIZE;
-                int entryNameSize = Util.read(bytes, entryNameAddress + Structure.NAME_LENGTH_OFFSET);
-                valueAddress = entryNameAddress + Structure.NAME_SIZE + entryNameSize;
+        int valueAddress = ctx.valueAddress();
+        return new BytesDynoReadPointer(dyno, valueAddress);
+    }
+
+    class Context {
+
+        enum Type {
+            ROOT,
+            OBJECT,
+            ARRAY
+        }
+
+        int currentParent;
+        int[] context;
+
+        void init() {
+            int depth = dyno.readObjectDepth(root);
+            currentParent = 0;
+            context = new int[(depth + 2) * CONTEXT_SIZE];
+
+            context[currentParent + OFFSET_CURRENT] = root;
+            context[currentParent + OFFSET_ENTRY] = 0;
+            context[currentParent + OFFSET_PARENT] = root;
+            context[currentParent + OFFSET_CONTEXT_TYPE] = Type.ROOT.ordinal();
+            context[currentParent + OFFSET_ENTRY_COUNT] = 0;
+        }
+
+        Type type() {
+            return Type.values()[context[currentParent + OFFSET_CONTEXT_TYPE]];
+        }
+
+        int index() {
+            return context[currentParent + OFFSET_ENTRY];
+        }
+
+        int count() {
+            return context[currentParent + OFFSET_ENTRY_COUNT];
+        }
+
+        boolean hasSibling() {
+            return context[currentParent + OFFSET_ENTRY] + 1 < context[currentParent + OFFSET_ENTRY_COUNT];
+        }
+
+        boolean hasParent() {
+            return currentParent > 0;
+        }
+
+        int valueAddress() {
+            int valueAddress = -1;
+            switch (type()) {
+                case Type.OBJECT -> {
+                    int entryAddress = context[currentParent + OFFSET_CURRENT];
+                    valueAddress = dyno.readEntryValueAddress(entryAddress);
+                }
+                case Type.ARRAY -> {
+                    int elementAddress = context[currentParent + OFFSET_CURRENT];
+                    valueAddress = dyno.readElementValueAddress(elementAddress);
+                }
+                case Type.ROOT -> {
+                    valueAddress = context[currentParent + OFFSET_CURRENT];
+                }
             }
-            case TYPE_ARRAY -> {
-                valueAddress = ctx[currentParent + OFFSET_CURRENT] + Structure.ELEMENT_METADATA_SIZE;
-            }
-            case TYPE_ROOT -> {
-                valueAddress = ctx[currentParent + OFFSET_CURRENT];
-            }
-            default -> {
+            return valueAddress;
+        }
+
+        void pop() {
+            if (currentParent == 0) {
                 throw new IllegalStateException();
             }
+            currentParent -= CONTEXT_SIZE;
         }
-        return new BytesDynoReadPointer(bytes, valueAddress);
+
+        // OBJECT
+
+        void pushObject(int objectAddress) {
+            currentParent += CONTEXT_SIZE;
+            context[currentParent + OFFSET_CURRENT] = dyno.readObjectFirstEntry(objectAddress);
+            context[currentParent + OFFSET_ENTRY] = 0;
+            context[currentParent + OFFSET_PARENT] = objectAddress;
+            context[currentParent + OFFSET_CONTEXT_TYPE] = Type.OBJECT.ordinal();
+            context[currentParent + OFFSET_ENTRY_COUNT] = dyno.readObjectLength(objectAddress);
+        }
+
+        int entryAddress() {
+            return context[currentParent + OFFSET_CURRENT];
+        }
+
+        void entryNext() {
+            int entryAddress = context[currentParent + OFFSET_CURRENT];
+            context[currentParent + OFFSET_CURRENT] = dyno.readNextEntryAddress(entryAddress);
+            context[currentParent + OFFSET_ENTRY]++;
+        }
+
+        // ARRAY
+
+        void pushArray(int arrayAddress) {
+            currentParent += CONTEXT_SIZE;
+            context[currentParent + OFFSET_CURRENT] = dyno.readArrayFirstElement(arrayAddress);
+            context[currentParent + OFFSET_ENTRY] = 0;
+            context[currentParent + OFFSET_PARENT] = arrayAddress;
+            context[currentParent + OFFSET_CONTEXT_TYPE] = Type.ARRAY.ordinal();
+            context[currentParent + OFFSET_ENTRY_COUNT] = dyno.readArrayLength(arrayAddress);
+        }
+
+        void elementNext() {
+            int elementAddress = context[currentParent + OFFSET_CURRENT];
+            context[currentParent + OFFSET_CURRENT] = dyno.readNextElementAddress(elementAddress);
+            context[currentParent + OFFSET_ENTRY]++;
+        }
+
+        static final int CONTEXT_SIZE = 5;
+        static final int OFFSET_CONTEXT_TYPE = 0;
+        static final int OFFSET_CURRENT = 1;
+        static final int OFFSET_ENTRY = 2;
+        static final int OFFSET_ENTRY_COUNT = 3;
+        static final int OFFSET_PARENT = 4;
+
     }
 }

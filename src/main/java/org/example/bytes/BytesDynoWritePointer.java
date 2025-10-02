@@ -1,152 +1,172 @@
 package org.example.bytes;
 
-import org.example.Util;
 import org.example.core.Dyno;
 import org.example.core.WritePointer;
 
-import java.util.Arrays;
+import java.nio.charset.StandardCharsets;
 
 public class BytesDynoWritePointer implements WritePointer {
 
-    static final int BYTES_INITIAL_SIZE = 65536;
-    static final int CONTEXT_INITIAL_SIZE = 256;
-
-    static final int CONTEXT_SIZE = 4;
-    static final int CONTEXT_TYPE_ROOT      = 0;
-    static final int CONTEXT_TYPE_OBJECT    = 1;
-    static final int CONTEXT_TYPE_ARRAY     = 2;
-    static final int CONTEXT_TYPE_ENTRY     = 3;
-    static final int CONTEXT_TYPE_ELEMENT   = 4;
-
-    static final int CONTEXT_TYPE_OFFSET = 0;
-
-    static final int OBJECT_ADDRESS_OFFSET = 1;
-    static final int OBJECT_DEPTH_OFFSET = 2;
-
-    static final int ARRAY_ADDRESS_OFFSET = 1;
-    static final int ARRAY_DEPTH_OFFSET = 2;
-
-    static final int ENTRY_ADDRESS_OFFSET = 1;
-
-    static final int ELEMENT_ADDRESS_OFFSET = 1;
-
-    BytesDyno bytesDyno;
-    int bytesIndex;
-    byte[] bytes;
-    int currContext;
-    int[] context;
+    int pos;
+    BytesDyno dyno;
+    Context ctx;
 
     public BytesDynoWritePointer(BytesDyno bytesDyno) {
-        this.bytesDyno = bytesDyno;
-        bytesIndex = 0;
-        bytes = new byte[BYTES_INITIAL_SIZE];
-        currContext = 0;
-        context = new int[CONTEXT_INITIAL_SIZE];
-        context[currContext + CONTEXT_TYPE_OFFSET] = CONTEXT_TYPE_ROOT;
-        currContext += CONTEXT_SIZE;
+        dyno = bytesDyno;
+        ctx = new Context();
+        ctx.init();
+        switch (bytesDyno.type(pos)) {
+            case Dyno.Type.NONE -> {
+                // do nothing
+            }
+            case Dyno.Type.OBJECT -> {
+                // add object to context and set bytesIndex to next entry
+                ctx.pushObject();
+                int length = bytesDyno.readObjectLength(pos);
+                pos = bytesDyno.readObjectFirstEntry(pos);
+                for (int i = 0; i < length; i++) {
+                    pos = bytesDyno.readNextEntryAddress(pos);
+                }
+            }
+            case Dyno.Type.ARRAY -> {
+                // add array to context and set bytesIndex to next element
+                ctx.pushArray();
+                int length = bytesDyno.readArrayLength(pos);
+                pos = bytesDyno.readArrayFirstElement(pos);
+                for (int i = 0; i < length; i++) {
+                    pos = bytesDyno.readNextElementAddress(pos);
+                }
+            }
+            default -> {
+                // A value is written, another value can't be appended
+                throw new IllegalStateException();
+            }
+        }
     }
 
     @Override
     public WritePointer entry(String name, String value) {
-        writeEntryName(name);
-        writeValue(value);
-        writeEntryNext();
-        incrementObjectCount();
+        int entryAddress = pos;
+        pos = dyno.writeEntry(pos, name);
+        pos = dyno.writeValueString(pos, value);
+        dyno.writeEntryNext(entryAddress, pos);
+        int objectAddress = ctx.objectAddress();
+        dyno.incrementObjectCount(objectAddress);
         return this;
     }
 
     @Override
     public WritePointer entry(String name, long value) {
-        writeEntryName(name);
-        writeValue(value);
-        writeEntryNext();
-        incrementObjectCount();
+        int entryAddress = pos;
+        pos = dyno.writeEntry(pos, name);
+        pos = dyno.writeValueLong(pos, value);
+        dyno.writeEntryNext(entryAddress, pos);
+        int objectAddress = ctx.objectAddress();
+        dyno.incrementObjectCount(objectAddress);
         return this;
     }
 
     @Override
     public WritePointer entry(String name, double value) {
-        writeEntryName(name);
-        writeValue(value);
-        writeEntryNext();
-        incrementObjectCount();
+        int entryAddress = pos;
+        pos = dyno.writeEntry(pos, name);
+        pos = dyno.writeValueDouble(pos, value);
+        dyno.writeEntryNext(entryAddress, pos);
+        int objectAddress = ctx.objectAddress();
+        dyno.incrementObjectCount(objectAddress);
         return this;
     }
 
     @Override
     public WritePointer entry(String name, boolean value) {
-        writeEntryName(name);
-        writeValue(value);
-        writeEntryNext();
-        incrementObjectCount();
+        int entryAddress = pos;
+        pos = dyno.writeEntry(pos, name);
+        pos = dyno.writeValueBoolean(pos, value);
+        dyno.writeEntryNext(entryAddress, pos);
+        int objectAddress = ctx.objectAddress();
+        dyno.incrementObjectCount(objectAddress);
         return this;
     }
 
     @Override
     public WritePointer entry(String name) {
-        writeEntryName(name);
-        writeNullValue();
-        writeEntryNext();
-        incrementObjectCount();
+        int entryAddress = pos;
+        pos = dyno.writeEntry(pos, name);
+        pos = dyno.writeValueNull(pos);
+        dyno.writeEntryNext(entryAddress, pos);
+        int objectAddress = ctx.objectAddress();
+        dyno.incrementObjectCount(objectAddress);
         return this;
     }
 
     @Override
-    public WritePointer entry(int[] nameChars, int offset, int length, int[] valueChars, int vOffset, int vLength) {
-        writeEntryName(nameChars, offset, length);
-        writeValue(valueChars, vOffset, vLength);
-        writeEntryNext();
-        incrementObjectCount();
+    public WritePointer entry(byte[] nameChars, int offset, int length, byte[] valueChars, int vOffset, int vLength) {
+        int entryAddress = pos;
+        pos = dyno.writeEntry(pos, nameChars, offset, length);
+        pos = dyno.writeValueString(pos, valueChars, vOffset, vLength);
+        dyno.writeEntryNext(entryAddress, pos);
+        int objectAddress = ctx.objectAddress();
+        dyno.incrementObjectCount(objectAddress);
         return this;
     }
 
     @Override
-    public WritePointer entry(int[] chars, int offset, int length, long value) {
-        writeEntryName(chars, offset, length);
-        writeValue(value);
-        writeEntryNext();
-        incrementObjectCount();
+    public WritePointer entry(byte[] chars, int offset, int length, long value) {
+        int entryAddress = pos;
+        pos = dyno.writeEntry(pos, chars, offset, length);
+        pos = dyno.writeValueLong(pos, value);
+        dyno.writeEntryNext(entryAddress, pos);
+        int objectAddress = ctx.objectAddress();
+        dyno.incrementObjectCount(objectAddress);
         return this;
     }
 
     @Override
-    public WritePointer entry(int[] nameChars, int offset, int length, double value) {
-        writeEntryName(nameChars, offset, length);
-        writeValue(value);
-        writeEntryNext();
-        incrementObjectCount();
+    public WritePointer entry(byte[] nameChars, int offset, int length, double value) {
+        int entryAddress = pos;
+        pos = dyno.writeEntry(pos, nameChars, offset, length);
+        pos = dyno.writeValueDouble(pos, value);
+        dyno.writeEntryNext(entryAddress, pos);
+        int objectAddress = ctx.objectAddress();
+        dyno.incrementObjectCount(objectAddress);
         return this;
     }
 
     @Override
-    public WritePointer entry(int[] nameChars, int offset, int length, boolean value) {
-        writeEntryName(nameChars, offset, length);
-        writeValue(value);
-        writeEntryNext();
-        incrementObjectCount();
+    public WritePointer entry(byte[] nameChars, int offset, int length, boolean value) {
+        int entryAddress = pos;
+        pos = dyno.writeEntry(pos, nameChars, offset, length);
+        pos = dyno.writeValueBoolean(pos, value);
+        dyno.writeEntryNext(entryAddress, pos);
+        int objectAddress = ctx.objectAddress();
+        dyno.incrementObjectCount(objectAddress);
         return this;
     }
 
     @Override
-    public WritePointer entry(int[] nameChars, int offset, int length) {
-        writeEntryName(nameChars, offset, length);
-        writeNullValue();
-        writeEntryNext();
-        incrementObjectCount();
+    public WritePointer entry(byte[] nameChars, int offset, int length) {
+        int entryAddress = pos;
+        pos = dyno.writeEntry(pos, nameChars, offset, length);
+        pos = dyno.writeValueNull(pos);
+        dyno.writeEntryNext(entryAddress, pos);
+        int objectAddress = ctx.objectAddress();
+        dyno.incrementObjectCount(objectAddress);
         return this;
     }
 
     @Override
     public WritePointer value(long value) {
-        switch (context[currContext + CONTEXT_TYPE_OFFSET]) {
-            case CONTEXT_TYPE_ARRAY -> {
-                writeElement();
-                writeValue(value);
-                writeElementNext();
-                incrementArrayCount();
+        switch (ctx.type()) {
+            case Context.Type.ARRAY -> {
+                int elementAddress = pos;
+                pos = dyno.writeElement(pos);
+                pos = dyno.writeValueLong(pos, value);
+                dyno.writeElementNext(elementAddress, pos);
+                int arrayAddress = ctx.arrayAddress();
+                dyno.incrementArrayCount(arrayAddress);
             }
-            case CONTEXT_TYPE_ROOT -> {
-                writeValue(value);
+            case Context.Type.ROOT -> {
+                pos = dyno.writeValueLong(pos, value);
             }
         }
         return this;
@@ -154,15 +174,17 @@ public class BytesDynoWritePointer implements WritePointer {
 
     @Override
     public WritePointer value(double value) {
-        switch (context[currContext + CONTEXT_TYPE_OFFSET]) {
-            case CONTEXT_TYPE_ARRAY -> {
-                writeElement();
-                writeValue(value);
-                writeElementNext();
-                incrementArrayCount();
+        switch (ctx.type()) {
+            case Context.Type.ARRAY -> {
+                int elementAddress = pos;
+                pos = dyno.writeElement(pos);
+                pos = dyno.writeValueDouble(pos, value);
+                dyno.writeElementNext(elementAddress, pos);
+                int arrayAddress = ctx.arrayAddress();
+                dyno.incrementArrayCount(arrayAddress);
             }
-            case CONTEXT_TYPE_ROOT -> {
-                writeValue(value);
+            case Context.Type.ROOT -> {
+                pos = dyno.writeValueDouble(pos, value);
             }
         }
         return this;
@@ -170,15 +192,17 @@ public class BytesDynoWritePointer implements WritePointer {
 
     @Override
     public WritePointer value(boolean value) {
-        switch (context[currContext + CONTEXT_TYPE_OFFSET]) {
-            case CONTEXT_TYPE_ARRAY -> {
-                writeElement();
-                writeValue(value);
-                writeElementNext();
-                incrementArrayCount();
+        switch (ctx.type()) {
+            case Context.Type.ARRAY -> {
+                int elementAddress = pos;
+                pos = dyno.writeElement(pos);
+                pos = dyno.writeValueBoolean(pos, value);
+                dyno.writeElementNext(elementAddress, pos);
+                int arrayAddress = ctx.arrayAddress();
+                dyno.incrementArrayCount(arrayAddress);
             }
-            case CONTEXT_TYPE_ROOT -> {
-                writeValue(value);
+            case Context.Type.ROOT -> {
+                pos = dyno.writeValueBoolean(pos, value);
             }
         }
         return this;
@@ -186,68 +210,88 @@ public class BytesDynoWritePointer implements WritePointer {
 
     @Override
     public WritePointer value(String value) {
-        switch (context[currContext + CONTEXT_TYPE_OFFSET]) {
-            case CONTEXT_TYPE_ARRAY -> {
-                writeElement();
-                writeValue(value);
-                writeElementNext();
-                incrementArrayCount();
+        switch (ctx.type()) {
+            case Context.Type.ARRAY -> {
+                int elementAddress = pos;
+                pos = dyno.writeElement(pos);
+                pos = dyno.writeValueString(pos, value);
+                dyno.writeElementNext(elementAddress, pos);
+                int arrayAddress = ctx.arrayAddress();
+                dyno.incrementArrayCount(arrayAddress);
             }
-            case CONTEXT_TYPE_ROOT -> {
-                writeValue(value);
+            case Context.Type.ROOT -> {
+                pos = dyno.writeValueString(pos, value);
             }
         }
         return this;
     }
 
     @Override
-    public WritePointer value(int[] chars, int offset, int length) {
-        writeElement();
-        writeValue(chars, offset, length);
-        writeElementNext();
-        incrementArrayCount();
+    public WritePointer value(byte[] chars, int offset, int length) {
+        switch (ctx.type()) {
+            case Context.Type.ARRAY -> {
+                int elementAddress = pos;
+                pos = dyno.writeElement(pos);
+                pos = dyno.writeValueString(pos, chars, offset, length);
+                dyno.writeElementNext(elementAddress, pos);
+                int arrayAddress = ctx.arrayAddress();
+                dyno.incrementArrayCount(arrayAddress);
+            }
+            case Context.Type.ROOT -> {
+                pos = dyno.writeValueString(pos, chars, offset, length);
+            }
+        }
         return this;
     }
 
     @Override
     public WritePointer value() {
-        switch (context[currContext + CONTEXT_TYPE_OFFSET]) {
-            case CONTEXT_TYPE_ARRAY -> {
-                writeElement();
-                writeNullValue();
-                writeElementNext();
-                incrementArrayCount();
+        switch (ctx.type()) {
+            case Context.Type.ARRAY -> {
+                int elementAddress = pos;
+                pos = dyno.writeElement(pos);
+                pos = dyno.writeValueNull(pos);
+                dyno.writeElementNext(elementAddress, pos);
+                int arrayAddress = ctx.arrayAddress();
+                dyno.incrementArrayCount(arrayAddress);
             }
-            case CONTEXT_TYPE_ROOT -> {
-                writeNullValue();
+            case Context.Type.ROOT -> {
+                pos = dyno.writeValueNull(pos);
             }
         }
         return this;
     }
 
     @Override
-    public WritePointer entryObject(int[] chars, int offset, int length) {
-        writeEntryName(chars, offset, length);
-        writeObjectValue();
+    public WritePointer entryObject(byte[] chars, int offset, int length) {
+        ctx.pushEntry();
+        pos = dyno.writeEntry(pos, chars, offset, length);
+        ctx.pushObject();
+        pos = dyno.writeValueObject(pos);
         return this;
     }
 
     @Override
     public WritePointer entryObject(String name) {
-        writeEntryName(name);
-        writeObjectValue();
+        ctx.pushEntry();
+        pos = dyno.writeEntry(pos, name);
+        ctx.pushObject();
+        pos = dyno.writeValueObject(pos);
         return this;
     }
 
     @Override
     public WritePointer valueObject() {
-        switch (context[currContext + CONTEXT_TYPE_OFFSET]) {
-            case CONTEXT_TYPE_ARRAY -> {
-                writeElement();
-                writeObjectValue();
+        switch (ctx.type()) {
+            case Context.Type.ARRAY -> {
+                ctx.pushElement();
+                pos = dyno.writeElement(pos);
+                ctx.pushObject();
+                pos = dyno.writeValueObject(pos);
             }
-            case CONTEXT_TYPE_ROOT -> {
-                writeObjectValue();
+            case Context.Type.ROOT -> {
+                ctx.pushObject();
+                pos = dyno.writeValueObject(pos);
             }
         }
         return this;
@@ -255,46 +299,61 @@ public class BytesDynoWritePointer implements WritePointer {
 
     @Override
     public WritePointer closeObject() {
-        byte depth = writeObjectDepth();
-        currContext -= CONTEXT_SIZE;
-        switch (context[currContext + CONTEXT_TYPE_OFFSET]) {
-            case CONTEXT_TYPE_ELEMENT -> {
-                writeElementNext();
-                incrementArrayCount();
-                updateArrayContextDepth(depth);
+        int objectAddress = ctx.objectAddress();
+        byte depth = ctx.objectDepth();
+        dyno.writeObjectDepth(objectAddress, depth);
+        ctx.popObject();
+        switch (ctx.type()) {
+            case Context.Type.ELEMENT -> {
+                int elementAddress = ctx.elementAddress();
+                dyno.writeElementNext(elementAddress, pos);
+                ctx.popElement();
+                int arrayAddress = ctx.arrayAddress();
+                dyno.incrementArrayCount(arrayAddress);
+                ctx.writeArrayDepth(depth);
             }
-            case CONTEXT_TYPE_ENTRY -> {
-                writeEntryNext();
-                incrementObjectCount();
-                updateObjectContextDepth(depth);
+            case Context.Type.ENTRY -> {
+                int entryAddress = ctx.entryAddress();
+                dyno.writeEntryNext(entryAddress, pos);
+                ctx.popEntry();
+                objectAddress = ctx.objectAddress();
+                dyno.incrementObjectCount(objectAddress);
+                ctx.writeObjectDepth(depth);
             }
         }
         return this;
     }
 
     @Override
-    public WritePointer entryArray(int[] chars, int offset, int length) {
-        writeEntryName(chars, offset, length);
-        writeArrayValue();
+    public WritePointer entryArray(byte[] chars, int offset, int length) {
+        ctx.pushEntry();
+        pos = dyno.writeEntry(pos, chars, offset, length);
+        ctx.pushArray();
+        pos = dyno.writeArrayValue(pos);
         return this;
     }
 
     @Override
     public WritePointer entryArray(String name) {
-        writeEntryName(name);
-        writeArrayValue();
+        ctx.pushEntry();
+        pos = dyno.writeEntry(pos, name);
+        ctx.pushArray();
+        pos = dyno.writeArrayValue(pos);
         return this;
     }
 
     @Override
     public WritePointer valueArray() {
-        switch (context[currContext + CONTEXT_TYPE_OFFSET]) {
-            case CONTEXT_TYPE_ARRAY -> {
-                writeElement();
-                writeArrayValue();
+        switch (ctx.type()) {
+            case Context.Type.ARRAY -> {
+                ctx.pushElement();
+                pos = dyno.writeElement(pos);
+                ctx.pushArray();
+                pos = dyno.writeArrayValue(pos);
             }
-            case CONTEXT_TYPE_ROOT -> {
-                writeArrayValue();
+            case Context.Type.ROOT -> {
+                ctx.pushArray();
+                pos = dyno.writeArrayValue(pos);
             }
         }
         return this;
@@ -302,210 +361,177 @@ public class BytesDynoWritePointer implements WritePointer {
 
     @Override
     public WritePointer closeArray() {
-        byte depth = writeArrayDepth();
-        currContext -= CONTEXT_SIZE;
-        switch (context[currContext + CONTEXT_TYPE_OFFSET]) {
-            case CONTEXT_TYPE_ELEMENT -> {
-                writeElementNext();
-                incrementArrayCount();
-                updateArrayContextDepth(depth);
+        int arrayAddress = ctx.arrayAddress();
+        byte depth = ctx.arrayDepth();
+        dyno.writeArrayDepth(arrayAddress, depth);
+        ctx.popArray();
+        switch (ctx.type()) {
+            case Context.Type.ELEMENT -> {
+                int elementAddress = ctx.elementAddress();
+                dyno.writeElementNext(elementAddress, pos);
+                ctx.popElement();
+                arrayAddress = ctx.arrayAddress();
+                dyno.incrementArrayCount(arrayAddress);
+                ctx.writeArrayDepth(depth);
             }
-            case CONTEXT_TYPE_ENTRY -> {
-                writeEntryNext();
-                incrementObjectCount();
-                updateObjectContextDepth(depth);
+            case Context.Type.ENTRY -> {
+                int entryAddress = ctx.entryAddress();
+                dyno.writeEntryNext(entryAddress, pos);
+                ctx.popEntry();
+                int objectAddress = ctx.objectAddress();
+                dyno.incrementObjectCount(objectAddress);
+                ctx.writeObjectDepth(depth);
             }
         }
         return this;
     }
 
-    void writeValue(int[] chars, int offset, int length) {
-        bytes[bytesIndex] = Structure.TYPE_STRING;
-        int lengthAddress = bytesIndex + Structure.STRING_LENGTH_OFFSET;
-        bytesIndex += Structure.STRING_SIZE;
-        int nameStart = bytesIndex;
-        for (int i = 0; i < length; i++) {
-            int bytesWritten = Util.writeUTF8(bytes, bytesIndex, chars[offset + i]);
-            bytesIndex += bytesWritten;
-        }
-        int byteSize = bytesIndex - nameStart;
-        Util.write(bytes, lengthAddress, byteSize);
-    }
-
-    void writeValue(String value) {
-        int[] chars = value.chars().toArray();
-        int offset = 0;
-        int length = value.length();
-
-        bytes[bytesIndex] = Structure.TYPE_STRING;
-        int lengthAddress = bytesIndex + Structure.STRING_LENGTH_OFFSET;
-        bytesIndex += Structure.STRING_SIZE;
-        int nameStart = bytesIndex;
-        for (int i = 0; i < length; i++) {
-            int bytesWritten = Util.writeUTF8(bytes, bytesIndex, chars[offset + i]);
-            bytesIndex += bytesWritten;
-        }
-        int byteSize = bytesIndex - nameStart;
-        Util.write(bytes, lengthAddress, byteSize);
-
-    }
-
-    void writeValue(long value) {
-        bytes[bytesIndex] = Structure.TYPE_LONG;
-        Util.write(bytes, bytesIndex + Structure.LONG_VALUE_OFFSET, (int) value);
-        bytesIndex += Structure.LONG_SIZE;
-    }
-
-    void writeValue(double value) {
-        throw new UnsupportedOperationException();
-    }
-
-    void writeValue(boolean value) {
-        bytes[bytesIndex] = Structure.TYPE_BOOLEAN;
-        bytes[bytesIndex + Structure.BOOLEAN_VALUE_OFFSET] = (byte) (value ? 1 : 0);
-        bytesIndex += Structure.BOOLEAN_SIZE;
-    }
-
-    void writeNullValue() {
-        bytes[bytesIndex] = Structure.TYPE_NULL;
-        bytesIndex += Structure.NULL_SIZE;
-    }
-
-    void writeObjectValue() {
-        // Add object context
-        currContext += CONTEXT_SIZE;
-        context[currContext + CONTEXT_TYPE_OFFSET] = CONTEXT_TYPE_OBJECT;
-        context[currContext + OBJECT_ADDRESS_OFFSET] = bytesIndex;
-        // Add object value
-        bytes[bytesIndex + Structure.VALUE_TYPE_OFFSET] = Structure.TYPE_OBJECT;
-        bytes[bytesIndex + Structure.OBJECT_LENGTH_OFFSET] = 0;
-        bytesIndex += Structure.OBJECT_SIZE;
-    }
-
-    void writeArrayValue() {
-        // Add object context
-        currContext += CONTEXT_SIZE;
-        context[currContext + CONTEXT_TYPE_OFFSET] = CONTEXT_TYPE_ARRAY;
-        context[currContext + ARRAY_ADDRESS_OFFSET] = bytesIndex;
-        // Add object value
-        bytes[bytesIndex + Structure.VALUE_TYPE_OFFSET] = Structure.TYPE_ARRAY;
-        bytes[bytesIndex + Structure.ARRAY_LENGTH_OFFSET] = 0;
-        bytesIndex += Structure.ARRAY_SIZE;
-    }
-
-    void writeEntryName(int[] chars, int offset, int length) {
-        // Add entry context
-        currContext += CONTEXT_SIZE;
-        context[currContext + CONTEXT_TYPE_OFFSET] = CONTEXT_TYPE_ENTRY;
-        context[currContext + ENTRY_ADDRESS_OFFSET] = bytesIndex;
-
-        // Add entry
-        bytes[bytesIndex + Structure.ENTRY_NEXT_OFFSET] = -1;
-        bytesIndex += Structure.ENTRY_METADATA_SIZE;
-
-        // Add entry name
-        int lengthAddress = bytesIndex + Structure.NAME_LENGTH_OFFSET;
-        bytesIndex += Structure.NAME_SIZE;
-        int nameStart = bytesIndex;
-        for (int i = offset; i < offset + length; i++) {
-            int bytesWritten = Util.writeUTF8(bytes, bytesIndex, chars[i]);
-            bytesIndex += bytesWritten;
-        }
-        int byteSize = bytesIndex - nameStart;
-        Util.write(bytes, lengthAddress, byteSize);
-    }
-
-    void writeEntryName(String name) {
-        int[] chars = name.chars().toArray();
-        int offset = 0;
-        int length = name.length();
-        // Add entry context
-        currContext += CONTEXT_SIZE;
-        context[currContext + CONTEXT_TYPE_OFFSET] = CONTEXT_TYPE_ENTRY;
-        context[currContext + ENTRY_ADDRESS_OFFSET] = bytesIndex;
-
-        // Add entry
-        bytes[bytesIndex + Structure.ENTRY_NEXT_OFFSET] = -1;
-        bytesIndex += Structure.ENTRY_METADATA_SIZE;
-
-        // Add entry name
-        int lengthAddress = bytesIndex + Structure.NAME_LENGTH_OFFSET;
-        bytesIndex += Structure.NAME_SIZE;
-        int nameStart = bytesIndex;
-        for (int i = offset; i < offset + length; i++) {
-            int bytesWritten = Util.writeUTF8(bytes, bytesIndex, chars[i]);
-            bytesIndex += bytesWritten;
-        }
-        int byteSize = bytesIndex - nameStart;
-        Util.write(bytes, lengthAddress, byteSize);
-    }
-
-    void writeEntryNext() {
-        int entryAddress = context[currContext + ENTRY_ADDRESS_OFFSET];
-        Util.write(bytes, entryAddress + Structure.ENTRY_NEXT_OFFSET, bytesIndex);
-    }
-
-    void incrementObjectCount() {
-        currContext -= CONTEXT_SIZE;
-        int objectAddress = context[currContext + OBJECT_ADDRESS_OFFSET];
-        int prevCount = Util.read(bytes, objectAddress + Structure.OBJECT_LENGTH_OFFSET);
-        Util.write(bytes, objectAddress + Structure.OBJECT_LENGTH_OFFSET, prevCount + 1);
-    }
-
-    void writeElement() {
-        // Add entry context
-        currContext += CONTEXT_SIZE;
-        context[currContext + CONTEXT_TYPE_OFFSET] = CONTEXT_TYPE_ELEMENT;
-        context[currContext + ELEMENT_ADDRESS_OFFSET] = bytesIndex;
-        // Write element
-        bytesIndex += Structure.ELEMENT_METADATA_SIZE;
-    }
-
-    void writeElementNext() {
-        // Set element next address
-        int elementAddress = context[currContext + ELEMENT_ADDRESS_OFFSET];
-        Util.write(bytes, elementAddress + Structure.ELEMENT_NEXT_OFFSET, bytesIndex);
-    }
-
-    void incrementArrayCount() {
-        currContext -= CONTEXT_SIZE;
-        // Increment array element count
-        int arrayAddress = context[currContext + ARRAY_ADDRESS_OFFSET];
-        int prevCount = Util.read(bytes, arrayAddress + Structure.ARRAY_LENGTH_OFFSET);
-        Util.write(bytes, arrayAddress + Structure.ARRAY_LENGTH_OFFSET, prevCount + 1);
-    }
-
-    byte writeObjectDepth() {
-        int objectAddress = context[currContext + OBJECT_ADDRESS_OFFSET];
-        byte depth = (byte) context[currContext + OBJECT_DEPTH_OFFSET];
-        bytes[objectAddress + Structure.OBJECT_DEPTH_OFFSET] = depth;
-        return depth;
-    }
-
-    void updateObjectContextDepth(byte depth) {
-        byte parentDepth = (byte) context[currContext + OBJECT_DEPTH_OFFSET];
-        if (depth >= parentDepth) {
-            context[currContext + OBJECT_DEPTH_OFFSET] = depth + 1;
-        }
-    }
-
-    byte writeArrayDepth() {
-        int arrayAddress = context[currContext + ARRAY_ADDRESS_OFFSET];
-        byte depth = (byte) context[currContext + ARRAY_DEPTH_OFFSET];
-        bytes[arrayAddress + Structure.ARRAY_DEPTH_OFFSET] = depth;
-        return depth;
-    }
-
-    void updateArrayContextDepth(byte depth) {
-        byte parentDepth = (byte) context[currContext + ARRAY_DEPTH_OFFSET];
-        if (depth >= parentDepth) {
-            context[currContext + ARRAY_DEPTH_OFFSET] = depth + 1;
-        }
-    }
-
     @Override
     public boolean commit() {
-        bytesDyno.bytes = Arrays.copyOf(bytes, bytesIndex);
         return true;
+    }
+
+    class Context {
+
+        enum Type {
+            ROOT,
+            OBJECT,
+            ARRAY,
+            ENTRY,
+            ELEMENT
+        }
+
+        int currContext;
+        int[] context;
+        
+        void init() {
+            pos = 0;
+            currContext = 0;
+            context = new int[CONTEXT_INITIAL_SIZE];
+            context[currContext + CONTEXT_TYPE_OFFSET] = Type.ROOT.ordinal();
+            currContext += CONTEXT_SIZE;
+        }
+        
+        Type type() {
+            return Type.values()[context[currContext + CONTEXT_TYPE_OFFSET]];
+        }
+
+        // OBJECT
+
+        void pushObject() {
+            currContext += CONTEXT_SIZE;
+            context[currContext + CONTEXT_TYPE_OFFSET] = Type.OBJECT.ordinal();
+            context[currContext + OBJECT_ADDRESS_OFFSET] = pos;
+        }
+
+        void popObject() {
+            currContext -= CONTEXT_SIZE;
+        }
+
+        int objectAddress() {
+            if (context[currContext + CONTEXT_TYPE_OFFSET] != Type.OBJECT.ordinal()) {
+                throw new AssertionError();
+            }
+            return ctx.context[ctx.currContext + OBJECT_ADDRESS_OFFSET];
+        }
+
+        byte objectDepth() {
+            if (context[currContext + CONTEXT_TYPE_OFFSET] != Type.OBJECT.ordinal()) {
+                throw new AssertionError();
+            }
+            return (byte) ctx.context[ctx.currContext + OBJECT_DEPTH_OFFSET];
+        }
+
+        void writeObjectDepth(byte depth) {
+            if (depth >= objectDepth()) {
+                ctx.context[ctx.currContext + OBJECT_DEPTH_OFFSET] = depth + 1;
+            }
+        }
+
+        // ARRAY
+
+        void pushArray() {
+            currContext += CONTEXT_SIZE;
+            context[ctx.currContext + CONTEXT_TYPE_OFFSET] = Type.ARRAY.ordinal();
+            context[ctx.currContext + ARRAY_ADDRESS_OFFSET] = pos;
+        }
+
+        void popArray() {
+            currContext -= CONTEXT_SIZE;
+        }
+
+        int arrayAddress() {
+            if (context[currContext + CONTEXT_TYPE_OFFSET] != Type.ARRAY.ordinal()) {
+                throw new AssertionError();
+            }
+            return ctx.context[ctx.currContext + ARRAY_ADDRESS_OFFSET];
+        }
+
+        byte arrayDepth() {
+            if (context[currContext + CONTEXT_TYPE_OFFSET] != Type.ARRAY.ordinal()) {
+                throw new AssertionError();
+            }
+            return (byte) ctx.context[ctx.currContext + ARRAY_DEPTH_OFFSET];
+        }
+
+        void writeArrayDepth(byte depth) {
+            if (depth >= arrayDepth()) {
+                ctx.context[ctx.currContext + OBJECT_DEPTH_OFFSET] = depth + 1;
+            }
+        }
+
+        // ENTRY
+
+        void pushEntry() {
+            currContext += CONTEXT_SIZE;
+            context[ctx.currContext + CONTEXT_TYPE_OFFSET] = Type.ENTRY.ordinal();
+            context[ctx.currContext + ENTRY_ADDRESS_OFFSET] = pos;
+        }
+
+        int entryAddress() {
+            if (context[currContext + CONTEXT_TYPE_OFFSET] != Type.ENTRY.ordinal()) {
+                throw new AssertionError();
+            }
+            return ctx.context[ctx.currContext + ENTRY_ADDRESS_OFFSET];
+        }
+
+        void popEntry() {
+            currContext -= CONTEXT_SIZE;
+        }
+
+        // ELEMENT
+
+        void pushElement() {
+            currContext += CONTEXT_SIZE;
+            context[ctx.currContext + CONTEXT_TYPE_OFFSET] = Type.ELEMENT.ordinal();
+            context[ctx.currContext + ELEMENT_ADDRESS_OFFSET] = pos;
+        }
+
+        int elementAddress() {
+            if (context[currContext + CONTEXT_TYPE_OFFSET] != Type.ELEMENT.ordinal()) {
+                throw new AssertionError();
+            }
+            return ctx.context[ctx.currContext + ELEMENT_ADDRESS_OFFSET];
+        }
+
+        void popElement() {
+            currContext -= CONTEXT_SIZE;
+        }
+
+        static final int CONTEXT_INITIAL_SIZE = 256;
+
+        static final int CONTEXT_SIZE = 4;
+        static final int CONTEXT_TYPE_OFFSET = 0;
+
+        static final int OBJECT_ADDRESS_OFFSET = 1;
+        static final int OBJECT_DEPTH_OFFSET = 2;
+
+        static final int ARRAY_ADDRESS_OFFSET = 1;
+        static final int ARRAY_DEPTH_OFFSET = 2;
+
+        static final int ENTRY_ADDRESS_OFFSET = 1;
+
+        static final int ELEMENT_ADDRESS_OFFSET = 1;
+
     }
 }

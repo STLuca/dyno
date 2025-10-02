@@ -1,5 +1,7 @@
 package org.example.core;
 
+import java.nio.charset.StandardCharsets;
+
 class JsonParser {
 
     static final int CONTEXT_INITIAL_SIZE = 256;
@@ -21,13 +23,13 @@ class JsonParser {
 
     public static boolean fromJson(String json, WritePointer builder) {
         int charsIndex = 0;
-        int[] chars = json.chars().toArray();
+        byte[] chars = json.getBytes(StandardCharsets.UTF_8);
         int currContext = 0;
         int[] context = new int[CONTEXT_INITIAL_SIZE];
 
         // Handle all
         while (charsIndex < chars.length) {
-            int curr = chars[charsIndex];
+            byte curr = chars[charsIndex];
             switch (curr) {
                 case ':', ',', ' ', '\n', '\t' -> {
                     charsIndex += 1;

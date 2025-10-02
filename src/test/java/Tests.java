@@ -292,4 +292,24 @@ public class Tests {
 
     }
 
+    @Nested
+    class Writing {
+
+        @Test
+        void writeToExisting() {
+            BytesDyno dyno = BytesDyno.empty();
+            WritePointer writer = dyno.writePointer();
+            writer.valueObject()
+                    .entry("test", 123)
+                    .closeObject()
+                    .commit();
+            writer = dyno.writePointer();
+            writer.entry("newtest", 321)
+                    .commit();
+            assertThat(dyno.contains("test")).isTrue();
+            assertThat(dyno.contains("newtest")).isTrue();
+        }
+
+    }
+
 }
