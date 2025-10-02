@@ -1,4 +1,4 @@
-package org.example.bytes.util;
+package org.example.util.mappers.bytes;
 
 import org.example.core.Dyno;
 import org.example.core.ReadPointer;

@@ -5,13 +5,12 @@ Dyno
 
 
 BytesDyno
-    Writer should resize the array when end reached
     entry name should be max length 1 byte
     writing an object should update depth of all parents, not on object close
         the addresses to do this only exist in the writer though, not the BytesDyno. That's fine I think
     Start with a tag (dinosaur utf) and a version
     do something with hash codes of entry names or string values e.g. prefix the value with a byte value?
-    rename OrderedBytes, add a LinkedBytesDyno
+    add a LinkedBytesDyno
 
 
 Tests

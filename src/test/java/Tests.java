@@ -1,5 +1,5 @@
-import org.example.bytes.BytesDyno;
-import org.example.bytes.util.BytesMapper;
+import org.example.bytes.OrderedBytesDyno;
+import org.example.util.mappers.bytes.BytesMapper;
 import org.example.core.*;
 import org.example.core.util.DynoConvertible;
 import org.example.core.util.Mapper;
@@ -16,7 +16,7 @@ public class Tests {
         @Test
         void empty() {
             String json = "{}";
-            BytesDyno dyno = BytesDyno.empty();
+            OrderedBytesDyno dyno = OrderedBytesDyno.empty();
             dyno.fromJson(json);
             assertThat(dyno.contains("mikuFans")).isFalse();
         }
@@ -26,7 +26,7 @@ public class Tests {
             String json = """
                 {"mikuFans":123}
                 """;
-            BytesDyno dyno = BytesDyno.empty();
+            OrderedBytesDyno dyno = OrderedBytesDyno.empty();
             dyno.fromJson(json);
             assertThat(dyno.contains("mikuFans")).isTrue();
         }
@@ -36,7 +36,7 @@ public class Tests {
             String json = """
                 {"mikuFan":true,"mikuHater":false}
                 """;
-            BytesDyno dyno = BytesDyno.empty();
+            OrderedBytesDyno dyno = OrderedBytesDyno.empty();
             dyno.fromJson(json);
             assertThat(dyno.contains("mikuFan")).isTrue();
             assertThat(dyno.contains("mikuHater")).isTrue();
@@ -47,7 +47,7 @@ public class Tests {
             String json = """
                 {"waifu":"miku"}
                 """;
-            BytesDyno dyno = BytesDyno.empty();
+            OrderedBytesDyno dyno = OrderedBytesDyno.empty();
             dyno.fromJson(json);
             assertThat(dyno.contains("waifu")).isTrue();
         }
@@ -57,7 +57,7 @@ public class Tests {
             String json = """
                 {"waifu":{}}
                 """;
-            BytesDyno dyno = BytesDyno.empty();
+            OrderedBytesDyno dyno = OrderedBytesDyno.empty();
             dyno.fromJson(json);
             assertThat(dyno.contains("waifu")).isTrue();
         }
@@ -67,7 +67,7 @@ public class Tests {
             String json = """
                 {"waifu":[]}
                 """;
-            BytesDyno dyno = BytesDyno.empty();
+            OrderedBytesDyno dyno = OrderedBytesDyno.empty();
             dyno.fromJson(json);
             assertThat(dyno.contains("waifu")).isTrue();
         }
@@ -77,7 +77,7 @@ public class Tests {
             String json = """
                 {"mikuFlaws":null}
                 """;
-            BytesDyno dyno = BytesDyno.empty();
+            OrderedBytesDyno dyno = OrderedBytesDyno.empty();
             dyno.fromJson(json);
             assertThat(dyno.contains("mikuFlaws")).isTrue();
         }
@@ -93,7 +93,7 @@ public class Tests {
                     "array": []
                 }
                 """;
-            BytesDyno dyno = BytesDyno.empty();
+            OrderedBytesDyno dyno = OrderedBytesDyno.empty();
             dyno.fromJson(json);
             assertThat(dyno.contains("mikuFans")).isTrue();
             assertThat(dyno.contains("mikuFan")).isTrue();
@@ -112,7 +112,7 @@ public class Tests {
                     }
                 }
                 """;
-            BytesDyno dyno = BytesDyno.empty();
+            OrderedBytesDyno dyno = OrderedBytesDyno.empty();
             dyno.fromJson(json);
             assertThat(dyno.containsIncludingChildren( "mikuFan")).isTrue();
             assertThat(dyno.containsIncludingChildren( "mikuFanSince")).isTrue();
@@ -128,7 +128,7 @@ public class Tests {
                     ]
                 }
                 """;
-            BytesDyno dyno = BytesDyno.empty();
+            OrderedBytesDyno dyno = OrderedBytesDyno.empty();
             dyno.fromJson(json);
             assertThat(dyno.contains("me")).isTrue();
         }
@@ -159,7 +159,7 @@ public class Tests {
                         ]
                       ]
                     }""";
-            BytesDyno dyno = BytesDyno.empty();
+            OrderedBytesDyno dyno = OrderedBytesDyno.empty();
             dyno.fromJson(json);
             assertThat(dyno.toJson()).isEqualTo(json);
         }
@@ -171,7 +171,7 @@ public class Tests {
 
         @Test
         void usingWritePointer() {
-            BytesDyno dyno = BytesDyno.empty();
+            OrderedBytesDyno dyno = OrderedBytesDyno.empty();
             WritePointer writer = dyno.writePointer();
             writer.valueObject()
                     .entry("waifu", "miku")
@@ -241,7 +241,7 @@ public class Tests {
 
         }
 
-        BytesDyno dyno = BytesDyno.empty();
+        OrderedBytesDyno dyno = OrderedBytesDyno.empty();
         WritePointer writer = dyno.writePointer();
 
         @Test
@@ -272,7 +272,7 @@ public class Tests {
 
         @Test
         void canMap() {
-            BytesDyno dyno = BytesDyno.empty();
+            OrderedBytesDyno dyno = OrderedBytesDyno.empty();
             WritePointer writer = dyno.writePointer();
             writer.valueObject()
                     .entry("age", 123)
@@ -283,7 +283,7 @@ public class Tests {
                     .closeObject()
                     .commit();
             ReadPointer in = dyno.readPointer();
-            BytesDyno mapped = BytesDyno.empty();
+            OrderedBytesDyno mapped = OrderedBytesDyno.empty();
             WritePointer out = mapped.writePointer();
             Mapper mapper = BytesMapper.from(".name .first");
             mapper.map(in, out);
@@ -297,7 +297,7 @@ public class Tests {
 
         @Test
         void writeToExisting() {
-            BytesDyno dyno = BytesDyno.empty();
+            OrderedBytesDyno dyno = OrderedBytesDyno.empty();
             WritePointer writer = dyno.writePointer();
             writer.valueObject()
                     .entry("test", 123)

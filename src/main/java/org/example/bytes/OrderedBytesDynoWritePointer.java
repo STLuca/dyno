@@ -3,38 +3,36 @@ package org.example.bytes;
 import org.example.core.Dyno;
 import org.example.core.WritePointer;
 
-import java.nio.charset.StandardCharsets;
-
-public class BytesDynoWritePointer implements WritePointer {
+public class OrderedBytesDynoWritePointer implements WritePointer {
 
     int pos;
-    BytesDyno dyno;
+    OrderedBytesDyno dyno;
     Context ctx;
 
-    public BytesDynoWritePointer(BytesDyno bytesDyno) {
-        dyno = bytesDyno;
+    public OrderedBytesDynoWritePointer(OrderedBytesDyno dyno) {
+        this.dyno = dyno;
         ctx = new Context();
         ctx.init();
-        switch (bytesDyno.type(pos)) {
+        switch (dyno.type(pos)) {
             case Dyno.Type.NONE -> {
                 // do nothing
             }
             case Dyno.Type.OBJECT -> {
                 // add object to context and set bytesIndex to next entry
                 ctx.pushObject();
-                int length = bytesDyno.readObjectLength(pos);
-                pos = bytesDyno.readObjectFirstEntry(pos);
+                int length = dyno.readObjectLength(pos);
+                pos = dyno.readObjectFirstEntry(pos);
                 for (int i = 0; i < length; i++) {
-                    pos = bytesDyno.readNextEntryAddress(pos);
+                    pos = dyno.readNextEntryAddress(pos);
                 }
             }
             case Dyno.Type.ARRAY -> {
                 // add array to context and set bytesIndex to next element
                 ctx.pushArray();
-                int length = bytesDyno.readArrayLength(pos);
-                pos = bytesDyno.readArrayFirstElement(pos);
+                int length = dyno.readArrayLength(pos);
+                pos = dyno.readArrayFirstElement(pos);
                 for (int i = 0; i < length; i++) {
-                    pos = bytesDyno.readNextElementAddress(pos);
+                    pos = dyno.readNextElementAddress(pos);
                 }
             }
             default -> {

@@ -3,14 +3,14 @@ package org.example.bytes;
 import org.example.core.Dyno;
 import org.example.core.ReadPointer;
 
-class BytesDynoReadPointer implements ReadPointer {
+class OrderedBytesDynoReadPointer implements ReadPointer {
 
     int root;
-    BytesDyno dyno;
+    OrderedBytesDyno dyno;
     Context ctx;
 
-    public BytesDynoReadPointer(BytesDyno bytesDyno, int index) {
-        dyno = bytesDyno;
+    public OrderedBytesDynoReadPointer(OrderedBytesDyno dyno, int index) {
+        this.dyno = dyno;
         root = index;
         ctx = new Context();
         ctx.init();
@@ -166,7 +166,7 @@ class BytesDynoReadPointer implements ReadPointer {
     @Override
     public ReadPointer slice() {
         int valueAddress = ctx.valueAddress();
-        return new BytesDynoReadPointer(dyno, valueAddress);
+        return new OrderedBytesDynoReadPointer(dyno, valueAddress);
     }
 
     class Context {

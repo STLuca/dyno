@@ -20,33 +20,45 @@ Structure
         long: bytes
         double: bytes
 */
-public class BytesDyno implements Dyno {
+public class OrderedBytesDyno implements Dyno {
 
     byte[] bytes;
 
-    BytesDyno() {}
+    OrderedBytesDyno() {}
 
-    public static BytesDyno empty() {
-        BytesDyno dyno = new BytesDyno();
-        dyno.bytes = new byte[1024];
+    public static OrderedBytesDyno empty() {
+        OrderedBytesDyno dyno = new OrderedBytesDyno();
+        dyno.bytes = new byte[INITIAL_SIZE];
         dyno.bytes[0] = TYPE_NONE;
         return dyno;
     }
 
-    public static BytesDyno nullValue() {
-        BytesDyno dyno = new BytesDyno();
+    public static OrderedBytesDyno nullValue() {
+        OrderedBytesDyno dyno = new OrderedBytesDyno();
         dyno.bytes = new byte[] { TYPE_NULL };
         return dyno;
     }
 
     @Override
     public ReadPointer readPointer() {
-        return new BytesDynoReadPointer(this, 0);
+        return new OrderedBytesDynoReadPointer(this, 0);
     }
 
     @Override
     public WritePointer writePointer() {
-        return new BytesDynoWritePointer(this);
+        return new OrderedBytesDynoWritePointer(this);
+    }
+
+    void resizeCheck(int address, int bytesNeeded) {
+        if (address + bytesNeeded < bytes.length) {
+            return;
+        }
+        if (bytes.length == MAX_SIZE) {
+            throw new RuntimeException();
+        }
+        byte[] newBytes = new byte[bytes.length * 2];
+        System.arraycopy(bytes, 0, newBytes, 0, bytes.length);
+        this.bytes = newBytes;
     }
 
     Type type(int address) {
@@ -63,9 +75,6 @@ public class BytesDyno implements Dyno {
         };
     }
 
-    byte typeOld(int address) {
-        return bytes[address];
-    }
 
     // OBJECT
 
@@ -82,6 +91,7 @@ public class BytesDyno implements Dyno {
     }
 
     int writeValueObject(int objectAddress) {
+        resizeCheck(objectAddress, OBJECT_SIZE);
         bytes[objectAddress + VALUE_TYPE_OFFSET] = TYPE_OBJECT;
         bytes[objectAddress + OBJECT_LENGTH_OFFSET] = 0;
         return objectAddress + OBJECT_SIZE;
@@ -107,6 +117,7 @@ public class BytesDyno implements Dyno {
     }
 
     int writeArrayValue(int arrayAddress) {
+        resizeCheck(arrayAddress, ARRAY_SIZE);
         bytes[arrayAddress + VALUE_TYPE_OFFSET] = TYPE_ARRAY;
         bytes[arrayAddress + ARRAY_LENGTH_OFFSET] = 0;
         return arrayAddress + ARRAY_SIZE;
@@ -124,6 +135,7 @@ public class BytesDyno implements Dyno {
     // ENTRY
 
     int writeEntry(int entryAddress, byte[] chars, int offset, int length) {
+        resizeCheck(entryAddress, length + ENTRY_METADATA_SIZE + NAME_SIZE);
         int nameAddress = entryAddress + ENTRY_METADATA_SIZE;
         ByteArray.writeInt(bytes, nameAddress + NAME_LENGTH_OFFSET, length);
         int nameValueAddress = nameAddress + NAME_SIZE;
@@ -157,6 +169,7 @@ public class BytesDyno implements Dyno {
     // ELEMENT
 
     int writeElement(int elementAddress) {
+        resizeCheck(elementAddress, ELEMENT_METADATA_SIZE);
         return elementAddress + ELEMENT_METADATA_SIZE;
     }
 
@@ -175,6 +188,7 @@ public class BytesDyno implements Dyno {
     // NULL
 
     int writeValueNull(int nullAddress) {
+        resizeCheck(nullAddress, NULL_SIZE);
         bytes[nullAddress] = TYPE_NULL;
         return nullAddress + NULL_SIZE;
     }
@@ -182,6 +196,7 @@ public class BytesDyno implements Dyno {
     // BOOLEAN
 
     int writeValueBoolean(int booleanAddress, boolean value) {
+        resizeCheck(booleanAddress, BOOLEAN_SIZE);
         bytes[booleanAddress] = TYPE_BOOLEAN;
         bytes[booleanAddress + BOOLEAN_VALUE_OFFSET] = (byte) (value ? 1 : 0);
         return booleanAddress + BOOLEAN_SIZE;
@@ -194,6 +209,7 @@ public class BytesDyno implements Dyno {
     // LONG
 
     int writeValueLong(int longAddress, long value) {
+        resizeCheck(longAddress, LONG_SIZE);
         bytes[longAddress] = TYPE_LONG;
         ByteArray.writeInt(bytes, longAddress + LONG_VALUE_OFFSET, (int) value);
         return longAddress + LONG_SIZE;
@@ -212,6 +228,7 @@ public class BytesDyno implements Dyno {
     // STRING
 
     int writeValueString(int stringAddress, byte[] chars, int charOffset, int length) {
+        resizeCheck(stringAddress, length + STRING_SIZE);
         bytes[stringAddress] = TYPE_STRING;
         ByteArray.writeInt(bytes, stringAddress + STRING_LENGTH_OFFSET, length);
         int stringValueAddress = stringAddress + STRING_SIZE;
@@ -228,6 +245,9 @@ public class BytesDyno implements Dyno {
         int stringValueAddress = stringAddress + STRING_VALUE_OFFSET;
         return new String(bytes, stringValueAddress, stringSize);
     }
+
+    static final int INITIAL_SIZE = 1024;
+    static final int MAX_SIZE = 65536;
 
     static final byte TYPE_NONE     = 0;
     static final byte TYPE_OBJECT   = 1;
