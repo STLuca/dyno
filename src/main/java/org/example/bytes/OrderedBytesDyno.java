@@ -75,7 +75,6 @@ public class OrderedBytesDyno implements Dyno {
         };
     }
 
-
     // OBJECT
 
     int readObjectLength(int objectAddress) {
@@ -135,9 +134,12 @@ public class OrderedBytesDyno implements Dyno {
     // ENTRY
 
     int writeEntry(int entryAddress, byte[] chars, int offset, int length) {
+        if (length > Byte.MAX_VALUE || length <= 0) {
+            throw new IllegalArgumentException();
+        }
         resizeCheck(entryAddress, length + ENTRY_METADATA_SIZE + NAME_SIZE);
         int nameAddress = entryAddress + ENTRY_METADATA_SIZE;
-        ByteArray.writeInt(bytes, nameAddress + NAME_LENGTH_OFFSET, length);
+        bytes[nameAddress + NAME_LENGTH_OFFSET] = (byte) length;
         int nameValueAddress = nameAddress + NAME_SIZE;
         System.arraycopy(chars, offset, bytes, nameValueAddress, length);
         return nameValueAddress + length;
@@ -152,7 +154,7 @@ public class OrderedBytesDyno implements Dyno {
     }
 
     int readEntryValueAddress(int entryAddress) {
-        int entryNameSize = ByteArray.readInt(bytes, entryAddress + ENTRY_METADATA_SIZE + NAME_LENGTH_OFFSET);
+        byte entryNameSize = bytes[entryAddress + ENTRY_METADATA_SIZE + NAME_LENGTH_OFFSET];
         return entryAddress + ENTRY_METADATA_SIZE + NAME_SIZE + entryNameSize;
     }
 
@@ -162,7 +164,7 @@ public class OrderedBytesDyno implements Dyno {
 
     String readEntryName(int entryAddress) {
         int entryNameAddress = entryAddress + ENTRY_METADATA_SIZE;
-        int entryNameSize = ByteArray.readInt(bytes, entryNameAddress + NAME_LENGTH_OFFSET);
+        byte entryNameSize = bytes[entryNameAddress + NAME_LENGTH_OFFSET];
         return new String(bytes, entryNameAddress + NAME_VALUE_OFFSET, entryNameSize);
     }
 
@@ -261,9 +263,9 @@ public class OrderedBytesDyno implements Dyno {
     static final byte ENTRY_METADATA_SIZE       = 4;
     static final byte ENTRY_NEXT_OFFSET         = 0;
 
-    static final byte NAME_SIZE             = 4;
+    static final byte NAME_SIZE             = 1;
     static final byte NAME_LENGTH_OFFSET    = 0;
-    static final byte NAME_VALUE_OFFSET     = 4;
+    static final byte NAME_VALUE_OFFSET     = 1;
 
     static final byte ELEMENT_METADATA_SIZE       = 4;
     static final byte ELEMENT_NEXT_OFFSET         = 0;
